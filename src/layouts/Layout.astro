@@ -25,8 +25,7 @@ const {
 	hideFooter = false,
 } = Astro.props;
 
-const isPresentationPage = Astro.url.pathname.startsWith("/presentations");
-const shouldHideFooter = hideFooter || isPresentationPage;
+const shouldHideFooter = hideFooter;
 
 const GA_MEASUREMENT_ID = "G-VV212086YH";
 

@@ -3,12 +3,14 @@ import Layout from "../../layouts/Layout.astro";
 import { getCollection } from "astro:content";
 import type { CollectionEntry } from "astro:content";
 
-const presentations = (await getCollection("presentations")).sort(
-    (
-        a: CollectionEntry<"presentations">,
-        b: CollectionEntry<"presentations">,
-    ) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
-);
+const presentations = (await getCollection("presentations"))
+    .filter((presentation: CollectionEntry<"presentations">) => !presentation.data.draft)
+    .sort(
+        (
+            a: CollectionEntry<"presentations">,
+            b: CollectionEntry<"presentations">,
+        ) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+    );
 
 const pageTitle = "Presentaciones | Luis Pereida";
 const pageDesc =
@@ -52,7 +54,7 @@ const pageDesc =
                     >
                         <div class="aspect-video w-full overflow-hidden bg-neutral-950 relative flex items-center justify-center">
                             <span class="text-5xl group-hover:scale-110 transition-transform duration-500" aria-hidden="true">
-                                📽️
+                                {presentation.data.icon || "📽️"}
                             </span>
                             <div class="absolute top-2 right-2 bg-black/70 backdrop-blur-md px-2 py-1 rounded text-xs font-mono text-gray-300 border border-white/10">
                                 {presentation.data.pubDate.toLocaleDateString(

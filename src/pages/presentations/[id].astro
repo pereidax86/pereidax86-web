@@ -5,7 +5,9 @@ import PresentationLayout from "../../layouts/PresentationLayout.astro";
 
 // Generar rutas estáticas para cada presentación
 export async function getStaticPaths() {
-    const presentations = await getCollection("presentations");
+    const presentations = (await getCollection("presentations")).filter(
+        (presentation) => !presentation.data.draft,
+    );
     return presentations.map((presentation) => ({
         params: { id: presentation.slug },
         props: { presentation },
@@ -22,6 +24,7 @@ const { Content } = await presentation.render();
 
 <PresentationLayout
     title={`${presentation.data.title} | Presentaciones`}
+    deckTitle={presentation.data.title}
     description={presentation.data.description}
 >
     <!-- Renderizamos el contenido Markdown -->

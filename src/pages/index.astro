@@ -29,7 +29,7 @@ const sortedCheatsheets = allCheatsheets
 	.slice(0, 3);
 
 // --- PRESENTATIONS DATA ---
-const allPresentations = await getCollection("presentations");
+const allPresentations = (await getCollection("presentations")).filter((pres) => !pres.data.draft);
 const sortedPresentations = allPresentations
 	.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
 	.slice(0, 3);

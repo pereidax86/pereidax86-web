@@ -1,38 +1,53 @@
 ---
 import "../styles/global.css";
+import MermaidRenderer from "../components/MermaidRenderer.astro";
+
 const SITE_TITLE = "Presentaciones | Luis Pereida";
 const SITE_DESCRIPTION = "Colección de presentaciones.";
 
 export interface Props {
     title?: string;
+    deckTitle?: string;
     description?: string;
 }
 
-const { title = SITE_TITLE, description = SITE_DESCRIPTION } = Astro.props;
+const {
+    title = SITE_TITLE,
+    deckTitle,
+    description = SITE_DESCRIPTION,
+} = Astro.props;
 
 const cleanPathname =
     Astro.url.pathname.endsWith("/") && Astro.url.pathname !== "/"
         ? Astro.url.pathname.slice(0, -1)
         : Astro.url.pathname;
 
-const canonicalURL = new URL(
-    cleanPathname,
-    Astro.site || "https://pereidax86.com",
-);
+const siteBase = Astro.site || "https://pereidax86.com";
+const canonicalURL = new URL(cleanPathname, siteBase);
+const ogImageURL = new URL("/og-image.png", siteBase).href;
 ---
 
 <!doctype html>
 <html
     lang="es"
-    class="dark scroll-smooth h-full selection:bg-blue-500 selection:text-white"
+    class="dark h-full selection:bg-blue-500 selection:text-white"
 >
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.png" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="theme-color" content="#0a0a0a" />
+        <meta name="color-scheme" content="dark" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
         <meta name="generator" content={Astro.generator} />
         <link rel="canonical" href={canonicalURL} />
+        <meta property="og:type" content="website" />
         <meta property="og:url" content={canonicalURL} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={ogImageURL} />
         <title>{title}</title>
         <meta name="description" content={description} />
 
@@ -43,333 +58,756 @@ const canonicalURL = new URL(
             rel="stylesheet"
         />
         <style is:global>
-            .slide {
-                position: absolute;
-                top: 0;
-                left: 0;
+            /* ========================================================= */
+            /* GUARDIA DE VIEWPORT (CSS PURO, SIN PARPADEO INICIAL)      */
+            /* ========================================================= */
+            #presentation-shell {
+                display: flex;
+            }
+
+            #viewport-guard {
+                display: none;
+                padding:
+                    max(1.25rem, env(safe-area-inset-top))
+                    max(1.25rem, env(safe-area-inset-right))
+                    max(1.25rem, env(safe-area-inset-bottom))
+                    max(1.25rem, env(safe-area-inset-left));
+            }
+
+            .guard-widen {
+                display: flex;
+            }
+
+            .guard-rotate {
+                display: none;
+            }
+
+            @media (max-width: 559px),
+                (max-height: 299px),
+                (max-width: 767px) and (orientation: portrait),
+                (max-width: 767px) and (hover: hover) and (pointer: fine) {
+                #presentation-shell {
+                    display: none;
+                }
+                #viewport-guard {
+                    display: flex;
+                }
+            }
+
+            @media (max-width: 767px) and (orientation: portrait) and (pointer: coarse) {
+                .guard-widen {
+                    display: none;
+                }
+                .guard-rotate {
+                    display: flex;
+                }
+            }
+
+            @keyframes rotate-phone {
+                0%,
+                20% {
+                    transform: rotate(0deg);
+                }
+                50%,
+                75% {
+                    transform: rotate(-90deg);
+                }
+                95%,
+                100% {
+                    transform: rotate(0deg);
+                }
+            }
+
+            .rotate-device-anim {
+                animation: rotate-phone 3s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .rotate-device-anim {
+                    animation: none !important;
+                }
+            }
+
+            /* ========================================================= */
+            /* ESCENARIO FIJO 16:9 (1920x1080) ESCALADO PROPORCIONALMENTE */
+            /* ========================================================= */
+            #stage-viewport {
+                padding:
+                    max(0.75rem, env(safe-area-inset-top))
+                    max(0.75rem, env(safe-area-inset-right))
+                    max(0.75rem, env(safe-area-inset-bottom))
+                    max(0.75rem, env(safe-area-inset-left));
+            }
+
+            :fullscreen #stage-viewport {
+                padding: 0;
+            }
+
+            #presentation-stage {
+                width: 1920px;
+                height: 1080px;
+                flex-shrink: 0;
+                position: relative;
+                overflow: hidden;
+                transform-origin: center center;
+                border-radius: 12px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(10, 10, 10, 0.55);
+                box-shadow: 0 30px 90px -20px rgba(0, 0, 0, 0.75);
+            }
+
+            :fullscreen #presentation-stage {
+                border-radius: 0;
+                border: none;
+                box-shadow: none;
+            }
+
+            #presentation-container {
+                position: relative;
                 width: 100%;
                 height: 100%;
-                display: none !important; /* Force hide by default against global resets */
+            }
+
+            /* ========================================================= */
+            /* DIAPOSITIVAS (BASE CON ESPECIFICIDAD CERO VIA :where)     */
+            /* ========================================================= */
+            .slide {
+                position: absolute;
+                inset: 0;
+                width: 1920px;
+                height: 1080px;
+                display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                padding: 4rem;
-                font-size: 1.5rem; /* Base presentation font size */
-                font-family: "Rubik", system-ui, sans-serif;
+                padding: 3.5rem 4rem;
+                font-size: 1.5rem;
+                font-family: var(--font-sans);
                 text-align: center;
                 opacity: 0;
-                transition: opacity 0.3s ease-in-out;
+                visibility: hidden;
+                pointer-events: none;
+                transition:
+                    opacity 220ms cubic-bezier(0.23, 1, 0.32, 1),
+                    visibility 220ms;
             }
 
             .slide.active {
-                display: flex !important;
                 opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
+                z-index: 2;
             }
 
-            /* Inherit global theme styling for presentation markdown */
-            .slide h1 {
-                font-size: 3.5rem;
-                font-weight: 800; /* extrabold */
-                margin-bottom: 2rem;
-                color: #ffffff;
-                letter-spacing: -0.025em; /* tracking-tight */
-            }
-            .slide h2 {
-                font-size: 2.5rem;
-                font-weight: 700;
-                margin-top: 1.5rem;
-                margin-bottom: 1.5rem;
-                color: #ffffff;
-                border-left: 4px solid #3b82f6; /* border-blue-500 */
-                padding-left: 1rem;
-                text-align: left;
-                width: 100%;
-                max-width: 80%;
-            }
-            .slide h3 {
-                font-size: 2rem;
-                font-weight: 700;
-                margin-bottom: 1rem;
-                color: #f3f4f6; /* gray-100 */
-                text-align: left;
-                width: 100%;
-                max-width: 80%;
-            }
-            .slide p {
-                width: 100%;
-                text-align: left;
-                margin-bottom: 1.5rem;
-                max-width: 80%;
-                line-height: 1.6;
-                color: #d1d5db; /* gray-300 */
-            }
-            .slide ul,
-            .slide ol {
-                width: 100%;
-                max-width: 80%;
-                text-align: left;
-                margin-bottom: 1.5rem;
-                margin-left: 0;
-                margin-right: 0;
-                display: block;
-                padding-left: 2rem;
-                list-style-type: disc;
-                color: #d1d5db; /* gray-300 */
-            }
-            .slide li {
-                margin-bottom: 0.75rem;
-            }
-            .slide li::marker {
-                color: #3b82f6; /* blue-500 */
-            }
-            .slide a {
-                color: #60a5fa; /* blue-400 */
-                text-decoration: underline;
-                text-underline-offset: 4px;
-                text-decoration-color: rgba(
-                    59,
-                    130,
-                    246,
-                    0.3
-                ); /* decoration-blue-500/30 */
-                transition: color 0.2s;
-            }
-            .slide a:hover {
-                color: #93c5fd; /* blue-300 */
-            }
-            .slide img {
-                max-height: 55vh;
-                max-width: 90%;
-                object-fit: contain;
-                border-radius: 0.75rem; /* xl */
-                margin: 0 auto;
-                box-shadow:
-                    0 20px 25px -5px rgba(0, 0, 0, 0.5),
-                    0 10px 10px -5px rgba(0, 0, 0, 0.2); /* 2xl shadow */
-            }
-            .slide pre {
-                font-size: 1.1rem;
-                font-family: "JetBrains Mono", monospace;
-                padding: 1.5rem;
-                border-radius: 0.75rem; /* xl */
-                background-color: #0d1117;
-                border: 1px solid #262626; /* neutral-800 */
-                max-width: 90%;
-                overflow-x: auto;
-                text-align: left;
-                box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); /* shadow-xl */
-                margin-bottom: 2rem;
-            }
-            .slide pre code {
-                background: transparent;
-                padding: 0;
-                border: none;
-                color: #d1d5db; /* gray-300 */
-            }
-            .slide code {
-                font-family: "JetBrains Mono", monospace;
-                background-color: #171717; /* bg-neutral-900 */
-                color: #f472b6; /* text-pink-400 */
-                padding: 0.125rem 0.375rem; /* px-1.5 py-0.5 */
-                border-radius: 0.25rem; /* rounded */
-                font-size: 1.2rem;
-                border: 1px solid #262626; /* border-neutral-800 */
-            }
-            .slide blockquote {
-                border-left: 4px solid #a855f7; /* border-purple-500 */
-                padding: 1rem 1.5rem;
-                color: #d1d5db; /* text-gray-300 */
-                font-style: italic;
-                background-color: rgba(
-                    168,
-                    85,
-                    247,
-                    0.1
-                ); /* bg-purple-500/10 */
-                border-radius: 0 0.5rem 0.5rem 0; /* rounded-r-lg */
-                margin-bottom: 2rem;
-                max-width: 80%;
-                text-align: left;
-            }
-            .slide strong {
-                color: #ffffff; /* text-white */
-                font-weight: 700; /* font-bold */
+            @layer base {
+                :where(.slide > h1) {
+                    font-size: 3.5rem;
+                    font-weight: 800;
+                    margin-bottom: 2rem;
+                    color: #ffffff;
+                    letter-spacing: -0.03em;
+                    line-height: 1.1;
+                }
+
+                :where(.slide > h2) {
+                    font-size: 2.5rem;
+                    font-weight: 700;
+                    margin-top: 0;
+                    margin-bottom: 1.5rem;
+                    color: #ffffff;
+                    border-left: 4px solid #3b82f6;
+                    padding-left: 1rem;
+                    text-align: left;
+                    width: 100%;
+                    max-width: 95%;
+                    line-height: 1.15;
+                }
+
+                :where(.slide > h3) {
+                    font-size: 2rem;
+                    font-weight: 700;
+                    margin-bottom: 1rem;
+                    color: #f3f4f6;
+                    text-align: left;
+                    width: 100%;
+                    max-width: 95%;
+                }
+
+                :where(.slide > p) {
+                    width: 100%;
+                    text-align: left;
+                    margin-bottom: 1.5rem;
+                    max-width: 90%;
+                    line-height: 1.6;
+                    color: #d1d5db;
+                }
+
+                :where(.slide > ul),
+                :where(.slide > ol) {
+                    width: 100%;
+                    max-width: 90%;
+                    text-align: left;
+                    margin-bottom: 1.5rem;
+                    margin-left: 0;
+                    margin-right: 0;
+                    display: block;
+                    padding-left: 2rem;
+                    color: #d1d5db;
+                }
+
+                :where(.slide > ul) {
+                    list-style-type: disc;
+                }
+
+                :where(.slide > ol) {
+                    list-style-type: decimal;
+                }
+
+                :where(.slide > ul > li),
+                :where(.slide > ol > li) {
+                    margin-bottom: 0.75rem;
+                }
+
+                :where(.slide > ul > li)::marker,
+                :where(.slide > ol > li)::marker {
+                    color: #3b82f6;
+                }
+
+                :where(.slide a) {
+                    color: #60a5fa;
+                    text-decoration: underline;
+                    text-underline-offset: 4px;
+                    text-decoration-color: rgba(59, 130, 246, 0.3);
+                    transition: color 0.2s;
+                }
+
+                @media (hover: hover) and (pointer: fine) {
+                    :where(.slide a:hover) {
+                        color: #93c5fd;
+                    }
+                }
+
+                :where(.slide > img),
+                :where(.slide > p > img) {
+                    max-height: 580px;
+                    max-width: 90%;
+                    object-fit: contain;
+                    border-radius: 0.75rem;
+                    margin: 0 auto;
+                    box-shadow:
+                        0 20px 25px -5px rgba(0, 0, 0, 0.5),
+                        0 10px 10px -5px rgba(0, 0, 0, 0.2);
+                }
+
+                :where(.slide pre:not([data-language="mermaid"])) {
+                    font-size: 1.1rem;
+                    font-family: var(--font-mono);
+                    padding: 1.5rem;
+                    border-radius: 0.75rem;
+                    background-color: #0d1117;
+                    border: 1px solid #262626;
+                    max-width: 90%;
+                    overflow-x: auto;
+                    text-align: left;
+                    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+                    margin-bottom: 2rem;
+                }
+
+                :where(.slide pre code) {
+                    background: transparent;
+                    padding: 0;
+                    border: none;
+                    color: #d1d5db;
+                }
+
+                :where(.slide code) {
+                    font-family: var(--font-mono);
+                    background-color: #171717;
+                    color: #f472b6;
+                    padding: 0.125rem 0.375rem;
+                    border-radius: 0.25rem;
+                    font-size: 0.9em;
+                    border: 1px solid #262626;
+                }
+
+                :where(.slide > blockquote) {
+                    border-left: 4px solid #a855f7;
+                    padding: 1rem 1.5rem;
+                    color: #d1d5db;
+                    font-style: italic;
+                    background-color: rgba(168, 85, 247, 0.1);
+                    border-radius: 0 0.5rem 0.5rem 0;
+                    margin-bottom: 2rem;
+                    max-width: 90%;
+                    text-align: left;
+                }
+
+                :where(.slide strong) {
+                    color: #ffffff;
+                    font-weight: 700;
+                }
+
+                :where(.slide .mermaid svg) {
+                    max-height: 620px;
+                    width: auto;
+                }
             }
 
-            /* Navigation Controls */
-            .nav-btn {
-                position: fixed;
-                bottom: 2rem;
-                background: rgba(23, 23, 23, 0.5); /* neutral-900/50 */
-                backdrop-filter: blur(4px); /* backdrop-blur-sm */
-                color: #9ca3af; /* gray-400 */
-                border: 1px solid #262626; /* neutral-800 */
-                border-radius: 0.5rem;
-                padding: 0.5rem 1rem;
-                font-size: 1rem;
-                font-family: "JetBrains Mono", monospace;
-                cursor: pointer;
-                z-index: 50;
-                transition: all 0.2s;
-            }
-            .nav-btn:hover {
-                background: #262626; /* neutral-800 */
-                color: #ffffff; /* white */
-                border-color: rgba(59, 130, 246, 0.5); /* blue-500/50 */
-                box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.1); /* shadow-blue-500/10 */
+            /* ========================================================= */
+            /* CONTROLES HUD FLOTANTES                                   */
+            /* ========================================================= */
+            .hud-control {
+                transition:
+                    opacity 220ms ease,
+                    transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+                    background-color 180ms ease,
+                    border-color 180ms ease,
+                    color 180ms ease;
             }
 
-            #prev-btn {
-                left: 2rem;
+            #presentation-shell[data-hud-idle="true"] .hud-control {
+                opacity: 0.35;
             }
-            #next-btn {
-                right: 2rem;
+
+            @media (hover: hover) and (pointer: fine) {
+                #presentation-shell[data-hud-idle="true"] .hud-control:hover,
+                #presentation-shell[data-hud-idle="true"] .hud-control:focus-visible {
+                    opacity: 1;
+                }
+            }
+
+            #back-btn {
+                top: max(1rem, env(safe-area-inset-top));
+                left: max(1rem, env(safe-area-inset-left));
             }
 
             #fullscreen-btn {
-                position: fixed;
-                top: 2rem;
-                right: 2rem;
-                background: rgba(23, 23, 23, 0.5); /* neutral-900/50 */
-                backdrop-filter: blur(4px);
-                color: #9ca3af;
-                border: 1px solid #262626;
-                border-radius: 0.5rem;
-                padding: 0.5rem;
-                cursor: pointer;
-                z-index: 50;
-                transition: all 0.2s;
-            }
-            #fullscreen-btn:hover {
-                background: #262626;
-                color: #ffffff;
-                border-color: rgba(59, 130, 246, 0.5);
-                box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.1);
+                top: max(1rem, env(safe-area-inset-top));
+                right: max(1rem, env(safe-area-inset-right));
             }
 
-            /* Hide the original slot content before processing */
+            #prev-btn {
+                bottom: max(1rem, env(safe-area-inset-bottom));
+                left: max(1rem, env(safe-area-inset-left));
+            }
+
+            #hud-next-group {
+                bottom: max(1rem, env(safe-area-inset-bottom));
+                right: max(1rem, env(safe-area-inset-right));
+            }
+
+            @media (max-height: 500px) {
+                #stage-viewport {
+                    padding:
+                        max(0.375rem, env(safe-area-inset-top))
+                        max(0.375rem, env(safe-area-inset-right))
+                        max(0.375rem, env(safe-area-inset-bottom))
+                        max(0.375rem, env(safe-area-inset-left));
+                }
+
+                #back-btn {
+                    top: max(0.5rem, env(safe-area-inset-top));
+                    left: max(0.5rem, env(safe-area-inset-left));
+                    padding-left: 0.75rem;
+                    padding-right: 0.75rem;
+                }
+
+                #back-btn .back-label {
+                    display: none;
+                }
+
+                #fullscreen-btn {
+                    top: max(0.5rem, env(safe-area-inset-top));
+                    right: max(0.5rem, env(safe-area-inset-right));
+                }
+
+                #prev-btn {
+                    bottom: max(0.5rem, env(safe-area-inset-bottom));
+                    left: max(0.5rem, env(safe-area-inset-left));
+                }
+
+                #hud-next-group {
+                    bottom: max(0.5rem, env(safe-area-inset-bottom));
+                    right: max(0.5rem, env(safe-area-inset-right));
+                }
+            }
+
             #raw-content {
                 display: none;
             }
         </style>
     </head>
     <body
-        class="bg-neutral-950 text-gray-200 font-sans antialiased h-screen w-screen overflow-hidden flex flex-col selection:bg-blue-500 selection:text-white"
+        class="bg-neutral-950 text-gray-200 font-sans antialiased h-[100dvh] w-screen overflow-hidden overscroll-none flex flex-col selection:bg-blue-500 selection:text-white"
     >
-        <!-- Dotted grid background overlay -->
+        {/* Fondo técnico de retícula 24px */}
         <div
-            class="fixed inset-0 z-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]"
+            class="fixed inset-0 z-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none"
+            aria-hidden="true"
         >
         </div>
 
-        <button id="fullscreen-btn" aria-label="Toggle Fullscreen">
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="fullscreen-icon"
+        {/* PANTALLA DE BLOQUEO LIMPIA (MÓVIL VERTICAL / VENTANA ANGOSTA) */}
+        <section
+            id="viewport-guard"
+            aria-label="Aviso de resolución recomendada"
+            class="fixed inset-0 z-50 flex-col items-center justify-center bg-neutral-950/90 backdrop-blur-md overflow-y-auto"
+        >
+            <div
+                class="apple-glass rounded-2xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl flex flex-col items-center gap-5"
             >
-                <path
-                    id="enter-path"
-                    d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
-                ></path>
-                <path
-                    id="exit-path"
-                    d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"
-                    style="display: none;"></path>
-            </svg>
-        </button>
+                {/* Mensaje para ventanas angostas o pantallas pequeñas en escritorio */}
+                <div class="guard-widen flex-col items-center gap-4">
+                    <div
+                        class="w-16 h-16 rounded-2xl bg-blue-500/10 border border-blue-500/25 text-blue-400 flex items-center justify-center"
+                        aria-hidden="true"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="w-9 h-9"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <rect x="2" y="4" width="20" height="14" rx="2" />
+                            <path d="M8 21h8" />
+                            <path d="M12 18v3" />
+                            <path d="M9 11H6l1.5-1.5M6 11l1.5 1.5" />
+                            <path d="M15 11h3l-1.5-1.5M18 11l-1.5 1.5" />
+                        </svg>
+                    </div>
+                    <h1
+                        class="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-[-0.03em] leading-tight"
+                    >
+                        Usa una pantalla más ancha
+                    </h1>
+                    <p class="text-sm sm:text-base text-gray-300 leading-relaxed">
+                        Esta presentación está diseñada en formato panorámico
+                        (16:9) para mantener legibles los diagramas, tablas y
+                        bloques de código. Amplía la ventana de tu navegador o
+                        ábrela desde una tablet o computadora.
+                    </p>
+                </div>
 
+                {/* Mensaje específico para celulares en orientación vertical */}
+                <div class="guard-rotate flex-col items-center gap-4">
+                    <div
+                        class="w-16 h-16 rounded-2xl bg-purple-500/10 border border-purple-500/25 text-purple-400 flex items-center justify-center"
+                        aria-hidden="true"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="w-9 h-9 rotate-device-anim"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <rect x="7" y="3" width="10" height="18" rx="2" />
+                            <path d="M11 18h2" />
+                        </svg>
+                    </div>
+                    <h1
+                        class="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-[-0.03em] leading-tight"
+                    >
+                        Gira tu pantalla
+                    </h1>
+                    <p class="text-sm sm:text-base text-gray-300 leading-relaxed">
+                        Las diapositivas están diseñadas en formato panorámico
+                        (16:9) para que los diagramas, tablas y ejemplos técnicos
+                        no se recorten. Gira tu teléfono en horizontal o ábrela
+                        desde una tablet o computadora.
+                    </p>
+                </div>
+
+                {
+                    deckTitle && (
+                        <p class="font-mono text-xs text-gray-400 bg-neutral-900/70 border border-white/10 rounded-lg px-3 py-1.5 max-w-full truncate">
+                            {deckTitle}
+                        </p>
+                    )
+                }
+
+                <a
+                    href="/presentations"
+                    class="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl apple-glass-interactive text-white hover:text-purple-300 font-mono text-sm font-bold"
+                >
+                    <span aria-hidden="true">←</span>
+                    <span>Volver a Presentaciones</span>
+                </a>
+            </div>
+        </section>
+
+        {/* VISOR PRINCIPAL DE DIAPOSITIVAS */}
         <div
-            id="presentation-container"
-            class="flex-1 relative w-full h-full z-10"
+            id="presentation-shell"
+            class="relative flex-1 w-full h-full flex-col overflow-hidden z-10"
         >
-            <!-- Rendered slides will be injected here -->
-        </div>
+            {/* Barra superior de progreso */}
+            <div
+                class="fixed top-0 left-0 right-0 h-[3px] z-40 bg-white/5 pointer-events-none"
+                aria-hidden="true"
+            >
+                <div
+                    id="slide-progress"
+                    class="h-full w-0 bg-gradient-to-r from-blue-500 to-purple-500 transition-[width] duration-300 ease-out"
+                >
+                </div>
+            </div>
 
-        <button id="prev-btn" class="nav-btn" aria-label="Previous Slide"
-            >←</button
-        >
-        <button id="next-btn" class="nav-btn" aria-label="Next Slide">→</button>
+            {/* Botón superior izquierdo: Volver al índice */}
+            <a
+                id="back-btn"
+                href="/presentations"
+                aria-label="Volver a Presentaciones"
+                title="Volver a Presentaciones"
+                class="hud-control fixed z-40 inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-3.5 py-2 apple-glass-interactive text-gray-300 hover:text-white rounded-xl font-mono text-xs sm:text-sm"
+            >
+                <span aria-hidden="true">←</span>
+                <span class="back-label">Presentaciones</span>
+            </a>
+
+            {/* Botón superior derecho: Pantalla completa */}
+            <button
+                id="fullscreen-btn"
+                type="button"
+                aria-label="Pantalla completa"
+                title="Pantalla completa (F)"
+                class="hud-control fixed z-40 inline-flex items-center justify-center min-w-[44px] min-h-[44px] p-2.5 apple-glass-interactive text-gray-300 hover:text-white rounded-xl cursor-pointer"
+            >
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path
+                        id="enter-path"
+                        d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
+                    ></path>
+                    <path
+                        id="exit-path"
+                        d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"
+                        style="display: none;"></path>
+                </svg>
+            </button>
+
+            {/* Área del escenario escalado 16:9 */}
+            <main
+                id="stage-viewport"
+                class="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden"
+            >
+                <div id="presentation-stage">
+                    <div
+                        id="presentation-container"
+                        role="region"
+                        aria-roledescription="presentación"
+                        aria-label={deckTitle || title}
+                    >
+                        {/* Las diapositivas procesadas se inyectan aquí */}
+                    </div>
+                </div>
+            </main>
+
+            {/* Botón inferior izquierdo: Diapositiva anterior */}
+            <button
+                id="prev-btn"
+                type="button"
+                aria-label="Diapositiva anterior"
+                title="Diapositiva anterior (←)"
+                class="hud-control fixed z-40 inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-4 py-2 apple-glass-interactive text-gray-300 hover:text-white rounded-xl font-mono text-base cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+            >
+                <span aria-hidden="true">←</span>
+            </button>
+
+            {/* Grupo inferior derecho: Contador + Siguiente diapositiva */}
+            <div
+                id="hud-next-group"
+                class="fixed z-40 flex items-center gap-2"
+            >
+                <div
+                    id="slide-counter"
+                    aria-live="polite"
+                    class="hud-control inline-flex items-center justify-center min-h-[44px] px-3 py-2 apple-glass rounded-xl font-mono text-xs sm:text-sm text-gray-300 tabular-nums select-none"
+                >
+                    1 / 1
+                </div>
+                <button
+                    id="next-btn"
+                    type="button"
+                    aria-label="Siguiente diapositiva"
+                    title="Siguiente diapositiva (→)"
+                    class="hud-control inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-4 py-2 apple-glass-interactive text-gray-300 hover:text-white rounded-xl font-mono text-base cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+                >
+                    <span aria-hidden="true">→</span>
+                </button>
+            </div>
+        </div>
 
         <div id="raw-content">
             <slot />
         </div>
 
         <script>
-            document.addEventListener("DOMContentLoaded", () => {
+            function initPresentationViewer() {
+                const STAGE_WIDTH = 1920;
+                const STAGE_HEIGHT = 1080;
+
+                const viewportGuard = document.getElementById("viewport-guard");
+                const presentationShell =
+                    document.getElementById("presentation-shell");
+                const stageViewport = document.getElementById("stage-viewport");
+                const presentationStage =
+                    document.getElementById("presentation-stage");
                 const rawContent = document.getElementById("raw-content");
                 const container = document.getElementById(
                     "presentation-container",
                 );
-                const prevBtn = document.getElementById("prev-btn");
-                const nextBtn = document.getElementById("next-btn");
+                const prevBtn = document.getElementById(
+                    "prev-btn",
+                ) as HTMLButtonElement | null;
+                const nextBtn = document.getElementById(
+                    "next-btn",
+                ) as HTMLButtonElement | null;
+                const slideCounter = document.getElementById("slide-counter");
+                const slideProgress = document.getElementById("slide-progress");
                 const fullscreenBtn = document.getElementById("fullscreen-btn");
                 const enterPath = document.getElementById("enter-path");
                 const exitPath = document.getElementById("exit-path");
 
                 if (
+                    !viewportGuard ||
+                    !presentationShell ||
+                    !stageViewport ||
+                    !presentationStage ||
                     !rawContent ||
                     !container ||
                     !prevBtn ||
                     !nextBtn ||
                     !fullscreenBtn
-                )
+                ) {
                     return;
+                }
 
-                // Process raw HTML to split into slides by <hr> tags
+                function updateStageScale() {
+                    if (!stageViewport || !presentationStage) return;
+                    const cs = window.getComputedStyle(stageViewport);
+                    const padX =
+                        parseFloat(cs.paddingLeft) +
+                        parseFloat(cs.paddingRight);
+                    const padY =
+                        parseFloat(cs.paddingTop) +
+                        parseFloat(cs.paddingBottom);
+                    const availW = Math.max(0, stageViewport.clientWidth - padX);
+                    const availH = Math.max(0, stageViewport.clientHeight - padY);
+                    if (availW === 0 || availH === 0) return;
+
+                    const scale = Math.min(
+                        availW / STAGE_WIDTH,
+                        availH / STAGE_HEIGHT,
+                    );
+                    presentationStage.style.transform = `scale(${scale})`;
+                }
+
+                // Dividir contenido Markdown en diapositivas por <hr>
                 const nodes = Array.from(rawContent.childNodes);
                 let currentSlide = document.createElement("div");
                 currentSlide.className = "slide";
 
-                nodes.forEach((node) => {
-                    // In markdown, `---` generates an `<hr>` element
-                    if (node.nodeName.toLowerCase() === "hr") {
-                        if (currentSlide.childNodes.length > 0) {
-                            container.appendChild(currentSlide);
-                            currentSlide = document.createElement("div");
-                            currentSlide.className = "slide";
+                function hasMeaningfulContent(slideEl: HTMLElement): boolean {
+                    return Array.from(slideEl.childNodes).some((node) => {
+                        if (node.nodeType === Node.TEXT_NODE) {
+                            return (node.textContent || "").trim().length > 0;
                         }
-                    } else {
-                        // Clone the node so we preserve the original just in case, or just append
+                        return node.nodeType === Node.ELEMENT_NODE;
+                    });
+                }
+
+                nodes.forEach((node) => {
+                    if (node.nodeName.toLowerCase() === "hr") {
+                        if (hasMeaningfulContent(currentSlide)) {
+                            container.appendChild(currentSlide);
+                        }
+                        currentSlide = document.createElement("div");
+                        currentSlide.className = "slide";
+                    } else if (node.nodeName.toLowerCase() !== "script") {
                         currentSlide.appendChild(node.cloneNode(true));
                     }
                 });
 
-                // Add the last slide if it contains anything
-                if (currentSlide.childNodes.length > 0) {
+                if (hasMeaningfulContent(currentSlide)) {
                     container.appendChild(currentSlide);
                 }
 
-                const slides = document.querySelectorAll(".slide");
+                rawContent.remove();
+
+                const slides = Array.from(
+                    container.querySelectorAll<HTMLElement>(".slide"),
+                );
+
+                updateStageScale();
+
                 if (slides.length === 0) return;
 
-                let currentSlideIndex = 0;
+                function getInitialSlideIndex(): number {
+                    const match = window.location.hash.match(/^#slide-(\d+)$/);
+                    if (!match) return 0;
+                    const parsed = parseInt(match[1], 10) - 1;
+                    if (Number.isNaN(parsed)) return 0;
+                    return Math.max(0, Math.min(slides.length - 1, parsed));
+                }
 
-                function updateSlides() {
+                let currentSlideIndex = getInitialSlideIndex();
+
+                function updateSlides(syncHash = true) {
                     slides.forEach((slide, index) => {
-                        if (index === currentSlideIndex) {
+                        const isActive = index === currentSlideIndex;
+                        if (isActive) {
                             slide.classList.add("active");
+                            slide.removeAttribute("inert");
+                            slide.setAttribute("aria-hidden", "false");
                         } else {
                             slide.classList.remove("active");
+                            slide.setAttribute("inert", "");
+                            slide.setAttribute("aria-hidden", "true");
                         }
                     });
 
-                    // Update button visibility
-                    if (prevBtn)
-                        prevBtn.style.display =
-                            currentSlideIndex === 0 ? "none" : "block";
-                    if (nextBtn)
-                        nextBtn.style.display =
-                            currentSlideIndex === slides.length - 1
-                                ? "none"
-                                : "block";
+                    if (prevBtn) {
+                        prevBtn.disabled = currentSlideIndex === 0;
+                    }
+                    if (nextBtn) {
+                        nextBtn.disabled =
+                            currentSlideIndex === slides.length - 1;
+                    }
+
+                    if (slideCounter) {
+                        slideCounter.textContent = `${currentSlideIndex + 1} / ${slides.length}`;
+                    }
+
+                    if (slideProgress) {
+                        const pct =
+                            ((currentSlideIndex + 1) / slides.length) * 100;
+                        slideProgress.style.width = `${pct}%`;
+                    }
+
+                    if (syncHash) {
+                        const targetHash = `#slide-${currentSlideIndex + 1}`;
+                        if (window.location.hash !== targetHash) {
+                            history.replaceState(null, "", targetHash);
+                        }
+                    }
                 }
 
                 function nextSlide() {
@@ -386,56 +824,223 @@ const canonicalURL = new URL(
                     }
                 }
 
-                function toggleFullscreen() {
-                    if (!document.fullscreenElement) {
-                        document.documentElement
-                            .requestFullscreen()
-                            .catch((err) => {
-                                console.error(
-                                    `Error attempting to enable fullscreen: ${err.message}`,
-                                );
-                            });
-                    } else {
-                        if (document.exitFullscreen) {
-                            document.exitFullscreen();
-                        }
+                function goToSlide(index: number) {
+                    const clamped = Math.max(
+                        0,
+                        Math.min(slides.length - 1, index),
+                    );
+                    if (clamped !== currentSlideIndex) {
+                        currentSlideIndex = clamped;
+                        updateSlides();
                     }
                 }
 
-                // Event Listeners
+                function isGuardVisible(): boolean {
+                    return (
+                        window.getComputedStyle(viewportGuard!).display !==
+                        "none"
+                    );
+                }
+
+                // Pantalla completa
+                if (!document.fullscreenEnabled) {
+                    fullscreenBtn.style.display = "none";
+                }
+
+                function toggleFullscreen() {
+                    if (!document.fullscreenEnabled) return;
+                    if (!document.fullscreenElement) {
+                        document.documentElement
+                            .requestFullscreen()
+                            .catch(() => {});
+                    } else if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    }
+                }
+
+                document.addEventListener("fullscreenchange", () => {
+                    const isFs = Boolean(document.fullscreenElement);
+                    if (enterPath && exitPath) {
+                        enterPath.style.display = isFs ? "none" : "block";
+                        exitPath.style.display = isFs ? "block" : "none";
+                    }
+                    fullscreenBtn?.setAttribute(
+                        "aria-label",
+                        isFs ? "Salir de pantalla completa" : "Pantalla completa",
+                    );
+                    fullscreenBtn?.setAttribute(
+                        "title",
+                        isFs
+                            ? "Salir de pantalla completa (F)"
+                            : "Pantalla completa (F)",
+                    );
+                    updateStageScale();
+                    requestAnimationFrame(updateStageScale);
+                });
+
                 prevBtn.addEventListener("click", prevSlide);
                 nextBtn.addEventListener("click", nextSlide);
                 fullscreenBtn.addEventListener("click", toggleFullscreen);
 
-                // Hide buttons in fullscreen if desired, or toggle icons
-                document.addEventListener("fullscreenchange", () => {
-                    if (document.fullscreenElement) {
-                        fullscreenBtn.style.display = "none"; // hide in fullscreen per request
-                        // enterPath.style.display = 'none';
-                        // exitPath.style.display = 'block';
-                    } else {
-                        fullscreenBtn.style.display = "block"; // show when not in fullscreen
-                        // enterPath.style.display = 'block';
-                        // exitPath.style.display = 'none';
-                    }
-                });
-
+                // Teclado (solo cuando el visor está activo)
                 document.addEventListener("keydown", (e) => {
-                    if (e.key === "ArrowRight" || e.key === " ") {
-                        e.preventDefault(); // Prevent scrolling on space
+                    if (isGuardVisible()) return;
+
+                    const activeEl = document.activeElement;
+                    const tag = activeEl ? activeEl.tagName.toLowerCase() : "";
+                    const isTyping =
+                        tag === "input" ||
+                        tag === "textarea" ||
+                        (activeEl instanceof HTMLElement &&
+                            activeEl.isContentEditable);
+                    if (isTyping) return;
+
+                    if (e.key === "ArrowRight" || e.key === "PageDown") {
+                        e.preventDefault();
                         nextSlide();
-                    } else if (e.key === "ArrowLeft") {
+                    } else if (e.key === " ") {
+                        const isInteractive =
+                            tag === "a" ||
+                            tag === "button" ||
+                            (activeEl instanceof HTMLElement &&
+                                activeEl.getAttribute("role") === "button");
+                        if (!isInteractive) {
+                            e.preventDefault();
+                            nextSlide();
+                        }
+                    } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
                         e.preventDefault();
                         prevSlide();
-                    } else if (e.key === "f") {
+                    } else if (e.key === "Home") {
+                        e.preventDefault();
+                        goToSlide(0);
+                    } else if (e.key === "End") {
+                        e.preventDefault();
+                        goToSlide(slides.length - 1);
+                    } else if (
+                        (e.key === "f" || e.key === "F") &&
+                        !e.ctrlKey &&
+                        !e.metaKey &&
+                        !e.altKey
+                    ) {
                         e.preventDefault();
                         toggleFullscreen();
                     }
                 });
 
-                // Initialize
-                updateSlides();
-            });
+                // Navegación táctil por deslizamiento horizontal (respetando pinch-zoom)
+                let touchStartX = 0;
+                let touchStartY = 0;
+                let trackingSwipe = false;
+
+                stageViewport.addEventListener(
+                    "touchstart",
+                    (e) => {
+                        if (e.touches.length !== 1 || isGuardVisible()) {
+                            trackingSwipe = false;
+                            return;
+                        }
+                        touchStartX = e.touches[0].clientX;
+                        touchStartY = e.touches[0].clientY;
+                        trackingSwipe = true;
+                    },
+                    { passive: true },
+                );
+
+                stageViewport.addEventListener(
+                    "touchend",
+                    (e) => {
+                        if (
+                            !trackingSwipe ||
+                            e.changedTouches.length !== 1 ||
+                            isGuardVisible()
+                        ) {
+                            trackingSwipe = false;
+                            return;
+                        }
+                        trackingSwipe = false;
+                        const dx = e.changedTouches[0].clientX - touchStartX;
+                        const dy = e.changedTouches[0].clientY - touchStartY;
+
+                        if (
+                            Math.abs(dx) >= 50 &&
+                            Math.abs(dx) > Math.abs(dy) * 1.4
+                        ) {
+                            if (dx < 0) {
+                                nextSlide();
+                            } else {
+                                prevSlide();
+                            }
+                        }
+                    },
+                    { passive: true },
+                );
+
+                // Atenuar controles tras inactividad en escritorio
+                const finePointerQuery = window.matchMedia(
+                    "(hover: hover) and (pointer: fine)",
+                );
+                let hudIdleTimer: number | undefined;
+
+                function wakeHud() {
+                    if (!presentationShell) return;
+                    delete presentationShell.dataset.hudIdle;
+                    if (hudIdleTimer !== undefined) {
+                        window.clearTimeout(hudIdleTimer);
+                    }
+                    if (finePointerQuery.matches) {
+                        hudIdleTimer = window.setTimeout(() => {
+                            presentationShell.dataset.hudIdle = "true";
+                        }, 3000);
+                    }
+                }
+
+                ["pointermove", "keydown", "focusin", "touchstart"].forEach(
+                    (evt) => {
+                        document.addEventListener(evt, wakeHud, {
+                            passive: true,
+                        });
+                    },
+                );
+                wakeHud();
+
+                // Recalcular escala ante cambios de tamaño u orientación
+                if ("ResizeObserver" in window) {
+                    const resizeObserver = new ResizeObserver(() => {
+                        updateStageScale();
+                    });
+                    resizeObserver.observe(stageViewport);
+                }
+
+                window.addEventListener("resize", updateStageScale, {
+                    passive: true,
+                });
+                window.addEventListener("orientationchange", () => {
+                    updateStageScale();
+                    setTimeout(updateStageScale, 150);
+                });
+                window.addEventListener("hashchange", () => {
+                    const nextIndex = getInitialSlideIndex();
+                    if (nextIndex !== currentSlideIndex) {
+                        currentSlideIndex = nextIndex;
+                        updateSlides(false);
+                    }
+                });
+
+                updateSlides(Boolean(window.location.hash));
+                document.dispatchEvent(new CustomEvent("presentation:ready"));
+            }
+
+            if (document.readyState === "loading") {
+                document.addEventListener(
+                    "DOMContentLoaded",
+                    initPresentationViewer,
+                );
+            } else {
+                initPresentationViewer();
+            }
         </script>
+
+        <MermaidRenderer />
     </body>
 </html>
